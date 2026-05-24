@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import OpenAI from 'openai'
 import { extractText } from 'unpdf'
+import { createClient } from '@supabase/supabase-js'
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 })
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+)
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,12 +44,21 @@ export async function POST(request: NextRequest) {
       text = imgResponse.choices[0].message.content || ''
     }
 
+    const { data: categories } = await supabase.from('categories').select('id, name, description')
+    const categoryList = categories?.map(c => `${c.name}: ${c.description}`).join('\n') || ''
+
     const response = await openai.chat.completions.create({
       model: 'gpt-4o',
       messages: [{
         role: 'user',
-        content: `Loe sellelt arvelt andmed ja vasta AINULT JSON-iga, ilma markdown backtick'ideta:
-{"vendor":"","invoiceNumber":"","date":"","dueDate":"","totalAmount":"","vatAmount":"","regNumber":"","description":""}
+        content: `Loe sellelt arvelt andmed ja vasta AINULT JSON-iga, ilma markdown backtick'ideta.
+
+Saadaval kategooriad:
+${categoryList}
+
+Vali kategooria väljale "category" täpselt nii nagu see on nimekirjas. Kui ükski ei sobi, kirjuta "Other".
+
+{"vendor":"","invoiceNumber":"","date":"","dueDate":"","totalAmount":"","vatAmount":"","regNumber":"","description":"","category":""}
 
 Arve tekst:
 ${text}`
@@ -51,8 +66,11 @@ ${text}`
     })
 
     const content = response.choices[0].message.content || ''
-    const cleaned = content.replace(/\`\`\`json|\`\`\`/g, '').trim()
+    const cleaned = content.replace(/```json|```/g, '').trim()
     const data = JSON.parse(cleaned)
+
+    const matchedCategory = categories?.find(c => c.name === data.category)
+    data.categoryId = matchedCategory?.id || null
 
     return NextResponse.json(data)
   } catch (error) {

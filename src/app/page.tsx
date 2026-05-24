@@ -55,6 +55,7 @@ export default function Home() {
       total_amount: invoice.totalAmount,
       vat_amount: invoice.vatAmount,
       reg_number: invoice.regNumber,
+      category_id: invoice.categoryId,
       file_name: file?.name,
       status: 'new',
     })
